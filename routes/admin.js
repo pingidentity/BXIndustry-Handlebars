@@ -1,5 +1,6 @@
 import envStore from '../resources/stores/env-store.js';
 import envFieldTypes from '../resources/env-field-types.js';
+import { isOidcMode } from '../resources/oidc-mode.js';
 
 /**
  * Admin page for editing .env values directly from the browser. Intended for local/demo use only
@@ -17,6 +18,9 @@ export default async function adminRoutes(fastify) {
     }
 
     const envValues = envStore.getAll();
+
+    // An .env that only has the old BXI_USE_REDIRECT name should still show the right toggle state
+    envValues['BXI_USE_OIDC'] = isOidcMode(envValues) ? 'true' : 'false';
     const fieldGroups = envFieldTypes.buildFieldGroups(
       envValues,
       fastify.verticals
@@ -28,7 +32,9 @@ export default async function adminRoutes(fastify) {
       shared: fieldGroups.shared,
       widget: fieldGroups.widget,
       oidc: fieldGroups.oidc,
-      useRedirect: envValues['BXI_USE_REDIRECT'] === 'true',
+      piFlow: fieldGroups.piFlow,
+      useOidc: envValues['BXI_USE_OIDC'] === 'true',
+      usePiFlow: envValues['BXI_USE_PI_FLOW'] === 'true',
     });
   });
 

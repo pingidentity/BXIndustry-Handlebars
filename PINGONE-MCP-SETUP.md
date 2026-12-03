@@ -1,6 +1,6 @@
 # Setting up BXIndustry with an AI coding agent + PingOne MCP
 
-This guide shows how to use an AI coding agent (opencode, Claude Code, VS Code, Cursor, Codex CLI, etc.) together with the **PingOne Remote MCP Server** to provision a PingOne environment and OIDC application, then wire the results into this repo using **OIDC redirect mode** (`BXI_USE_REDIRECT=true`).
+This guide shows how to use an AI coding agent (opencode, Claude Code, VS Code, Cursor, Codex CLI, etc.) together with the **PingOne Remote MCP Server** to provision a PingOne environment and OIDC application, then wire the results into this repo using **OIDC mode** (`BXI_USE_OIDC=true`).
 
 This doc intentionally does not duplicate PingOne's own documentation for connecting a client to the MCP server — that setup applies to every project, not just this one, and is kept up to date at the links below. This doc only covers what's specific to *this repo*: the example prompt to use and where the results go.
 
@@ -78,7 +78,7 @@ a .env file at the root of this repo based on .env-oidc, filling in:
 - BXI_REDIRECT_ISSUER with the issuer URL
 - BXI_REDIRECT_CLIENT_ID with the application's client ID
 - BXI_ACTIVE_VERTICAL with the vertical you suggested
-- BXI_USE_REDIRECT=true
+- BXI_USE_OIDC=true
 
 Then look at that vertical's src/pages/<vertical>/settings.json and
 update the text and colors references to be more relevant to

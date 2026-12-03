@@ -10,7 +10,7 @@ BXIndustry is a Node.js (Fastify + Handlebars) app used by Ping Identity demo te
 
 Two integration modes are supported for authenticating a user against DaVinci flows:
 - **Widget mode** (default): flows are embedded via `davinci.js` and triggered from HTML data attributes.
-- **OIDC redirect mode**: the app redirects to a PingOne OIDC application instead of embedding a widget (`BXI_USE_REDIRECT=true`).
+- **OIDC mode** (`BXI_USE_OIDC=true`): authentication goes through a PingOne OIDC application instead of an embedded widget, either by redirecting to PingOne (default) or by rendering the forms in the app with pi.flow (`BXI_USE_PI_FLOW=true`). `BXI_USE_REDIRECT` is the old name for `BXI_USE_OIDC` and is only read when `BXI_USE_OIDC` is absent (see `resources/oidc-mode.js`).
 
 ## Tech stack & commands
 
@@ -40,12 +40,16 @@ Only variables explicitly whitelisted in `resources/helpers.js` (`getBxiEnvironm
 
 ### 2. OIDC application configuration (`.env-oidc`, redirect mode)
 
-When `BXI_USE_REDIRECT=true`, login is handled by redirecting to a PingOne OIDC application instead of a DaVinci widget:
+When `BXI_USE_OIDC=true`, login is handled by redirecting to a PingOne OIDC application instead of a DaVinci widget:
 
 - `BXI_REDIRECT_ISSUER` — the OIDC issuer URL for the PingOne environment/application
 - `BXI_REDIRECT_CLIENT_ID` — the OIDC client ID
 
 This is powered by `@pingidentity-developers-experience/ping-oidc-client-sdk`, wired up in `public/js/oidc.js`. User info population after login can be customized in `public/register-functions.js` (`bxi.updatedUserInfo`). `.env-oidc` is a ready-to-use starting template for this mode.
+
+### 2b. pi.flow (optional OIDC sub-mode)
+
+With `BXI_USE_OIDC=true` and `BXI_USE_PI_FLOW=true`, login uses PingOne's pi.flow Flow API in the modal instead of the SDK redirect. Server: `routes/pi-flow.js` + `resources/pi-flow/` (config validation with friendly startup errors, PingOne client, action whitelist, in-memory store). Front end: `public/js/pi-flow.js` + `src/partials/pi-flow-templates.hbs` (`<template>` screens styled like `src/templates/*`, which are DaVinci examples and must not be edited for this). `BXI_PI_FLOW_CLIENT_SECRET` is server-only and must never be added to the `getBxiEnvironmentVariables` whitelist. See the README "pi.flow" section.
 
 ### 3. Vertical selection & settings/assets
 

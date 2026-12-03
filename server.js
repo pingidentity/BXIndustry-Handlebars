@@ -84,6 +84,7 @@ fastify.addHook('onRequest', (request, reply, done) => {
 // Route plugins (see routes/ directory)
 fastify.register(import('./routes/core.js'));
 fastify.register(import('./routes/auth.js'));
+fastify.register(import('./routes/pi-flow.js'));
 fastify.register(import('./routes/docs.js'));
 fastify.register(import('./routes/settings.js'));
 fastify.register(import('./routes/admin.js'));

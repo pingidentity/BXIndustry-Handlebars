@@ -11,6 +11,7 @@
    6. [Switching the Verticals](#verticals)
    7. [BXGeneric](#bxgeneric)
    8. [OIDC](#oidc)
+      1. [pi.flow (optional)](#pi-flow)
    9. [Need Help?](#help)
 2. [Development](#development)
    1. [Home Pages](#home-page)
@@ -132,6 +133,29 @@ Use the gear icon in the bottom right corner to open the “shortcut” page for
 ## OIDC<a name="oidc"></a>
 
 BXIndustry now supports running DaVinci flows through a PingOne OIDC Application! This leverages our [OIDC SDK](https://www.npmjs.com/package/@pingidentity-developers-experience/ping-oidc-client-sdk) developed in-house. When cloning make sure to select the `Configure With OIDC` button after you've entered your name and prospect then enter your Issuer URL and Client ID on the following screen. You can fill in these values later in your .env file if you don't have an application set up yet when you're progressing through the cloning flow. Technically the OIDC SDK and BXIndustry should work against any OIDC provider, but we have only tested it against PingOne at this time. You may need to modify some of the functions in the `public/register-functions.js` file to populate the username from your IDPs user-info endpoint.
+
+### pi.flow (optional)<a name="pi-flow"></a>
+
+Instead of redirecting to PingOne's hosted pages, OIDC mode can use PingOne's [pi.flow](https://developer.pingidentity.com/pingone-api/auth/flows/flows-1/index.html) Flow API. Log In and Sign Up open the BXIndustry modal and render the forms (log in, MFA, registration, password recovery, ...) in the app's own styling, using the same classes as the examples in `src/templates/`. The server drives the flow and keeps the tokens in an in-memory session, so the browser never sees them (sessions are lost when the server restarts).
+
+Setup:
+
+1. Make sure the PingOne application is an **OIDC Web App** (confidential), with the Authorization Code grant and pi.flow enabled, and that the authentication policy it uses has the Registration and Forgot Password options enabled if you want those screens.
+2. Add `<your site origin>/pi-flow/callback` (e.g. `https://localhost:3000/pi-flow/callback`) to the application's Redirect URIs. The browser is never sent there, but PingOne requires it to be registered.
+3. Add to `.env` (see `.env-oidc`):
+
+```sh
+BXI_USE_OIDC=true
+BXI_USE_PI_FLOW=true
+BXI_PI_FLOW_CLIENT_SECRET= # The application's Client Secret, only ever read by the server
+BXI_PI_FLOW_TOKEN_AUTH_METHOD= # Optional, 'basic' (default) or 'post', must match the app's Token Endpoint Authentication Method
+BXI_PI_FLOW_SCOPES= # Optional, defaults to 'openid profile email'
+BXI_PI_FLOW_REDIRECT_URI= # Optional, only if the auto-detected origin is wrong (e.g. behind a proxy)
+```
+
+On startup the server checks the configuration and the client secret against PingOne and prints a friendly message in the server console if something is missing or wrong (missing variables, unreachable environment, wrong secret, or the wrong token auth method). Changing `.env` requires a restart. If a login fails because of the PingOne application's settings (e.g. an unregistered redirect URI), the details are printed in the server console.
+
+The screens live in `src/partials/pi-flow-templates.hbs` and the logic in `public/js/pi-flow.js` and `routes/pi-flow.js`. Statuses the app doesn't know how to show are logged to the browser console and show a generic message. Social login is not supported in this mode.
 
 Don't have a PingOne environment or OIDC application yet? See `PINGONE-MCP-SETUP.md` for how to have an AI coding agent provision one for you via the PingOne Remote MCP Server.
 
@@ -435,9 +459,10 @@ BXI_REGISTRATION_POLICY_ID= # Default Policy ID used when clicking Sign Up link 
 BXI_DASHBOARD_POLICY_ID= # Policy ID used on all dashboard pages to load a static widget
 BXI_GENERIC_POLICY_ID= # Only used on the generic vertical, static widget that is loaded on page load
 BXI_ACTIVE_VERTICAL= # vertical you will be redirected to when you hit the root page (e.g., https://127.0.0.1/) see Cloning section for options
-BXI_USE_REDIRECT= # Setting this to 'true' will override login button to trigger an OIDC redirect
-BXI_REDIRECT_ISSUER= # Required if BXI_USE_REDIRECT is true, the issuer URL for your OIDC provider
-BXI_REDIRECT_CLIENT_ID= # Required if BXI_USE_REDIRECT is true, the client ID for your OIDC provider
+BXI_USE_OIDC= # Setting this to 'true' will switch the login buttons from DaVinci widgets to your PingOne OIDC application (BXI_USE_REDIRECT is the old name and is still read if BXI_USE_OIDC is not set)
+BXI_REDIRECT_ISSUER= # Required if BXI_USE_OIDC is true, the issuer URL for your OIDC provider
+BXI_REDIRECT_CLIENT_ID= # Required if BXI_USE_OIDC is true, the client ID for your OIDC provider
+BXI_USE_PI_FLOW= # Optional, 'true' renders the PingOne login with pi.flow in the modal instead of redirecting, requires BXI_USE_OIDC, see the OIDC section for the extra variables
 BXI_DEBUG_LOGGING= # Optional, setting to 'true' will output additional information in the server and browser console
 BXI_ENABLE_EDITING= # Optional, setting to 'true' will enable the drawer for editing settings.json files
 BXI_HIDE_SHORTCUTS= # Optional, setting to 'true' will hide the gear icon that navigates to the shortcuts page

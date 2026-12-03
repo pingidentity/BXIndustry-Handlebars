@@ -8,7 +8,8 @@
 const BOOLEAN_KEYS = [
   'BXI_ENABLE_EDITING',
   'BXI_DEBUG_LOGGING',
-  'BXI_USE_REDIRECT',
+  'BXI_USE_OIDC',
+  'BXI_USE_PI_FLOW',
   'BXI_HIDE_SHORTCUTS',
 ];
 
@@ -18,10 +19,22 @@ const VERTICAL_KEYS = ['BXI_ACTIVE_VERTICAL'];
 // Never rendered in the admin UI at all (left untouched in the file).
 const EXCLUDED_KEYS = ['BXI_SHOW_CLONE_BUTTON'];
 
-// Keys only relevant when BXI_USE_REDIRECT=true (OIDC redirect mode, see .env-oidc)
-const OIDC_GROUP_KEYS = ['BXI_REDIRECT_ISSUER', 'BXI_REDIRECT_CLIENT_ID'];
+// Keys only relevant when BXI_USE_OIDC=true (OIDC mode, see .env-oidc)
+const OIDC_GROUP_KEYS = [
+  'BXI_REDIRECT_ISSUER',
+  'BXI_REDIRECT_CLIENT_ID',
+  'BXI_USE_PI_FLOW',
+];
 
-// Keys only relevant when BXI_USE_REDIRECT is false/absent (DaVinci widget mode, see .env-widget)
+// Keys only relevant when BXI_USE_OIDC=true and BXI_USE_PI_FLOW=true
+const PI_FLOW_GROUP_KEYS = [
+  'BXI_PI_FLOW_CLIENT_SECRET',
+  'BXI_PI_FLOW_TOKEN_AUTH_METHOD',
+  'BXI_PI_FLOW_SCOPES',
+  'BXI_PI_FLOW_REDIRECT_URI',
+];
+
+// Keys only relevant when BXI_USE_OIDC is false/absent (DaVinci widget mode, see .env-widget)
 const WIDGET_GROUP_KEYS = [
   'BXI_API_URL',
   'BXI_DV_JS_URL',
@@ -39,7 +52,7 @@ const WIDGET_GROUP_KEYS = [
 
 // Rendered as a masked password input with a reveal toggle. Explicit opt-in list rather than a
 // pattern match, so it's obvious at a glance which keys are treated as sensitive.
-const SECRET_KEYS = ['BXI_API_KEY'];
+const SECRET_KEYS = ['BXI_API_KEY', 'BXI_PI_FLOW_CLIENT_SECRET'];
 
 // All keys the admin page knows how to render/edit, regardless of whether they're currently
 // present in .env (e.g. a widget-mode .env typically doesn't have BXI_REDIRECT_ISSUER/CLIENT_ID
@@ -49,13 +62,14 @@ const KNOWN_KEYS = [
   ...VERTICAL_KEYS,
   ...WIDGET_GROUP_KEYS,
   ...OIDC_GROUP_KEYS,
+  ...PI_FLOW_GROUP_KEYS,
 ].filter((key) => !EXCLUDED_KEYS.includes(key));
 
 // Friendlier display labels for the admin UI. Falls back to the raw key name if not listed here.
 const FRIENDLY_NAMES = {
   BXI_ENABLE_EDITING: 'Enable Settings Editing',
   BXI_DEBUG_LOGGING: 'Debug Logging',
-  BXI_USE_REDIRECT: 'Use OIDC Redirect (instead of DaVinci Widget)',
+  BXI_USE_OIDC: 'Use OIDC (instead of DaVinci Widget)',
   BXI_HIDE_SHORTCUTS: 'Hide Shortcuts Link',
   BXI_ACTIVE_VERTICAL: 'Active Vertical',
   BXI_API_URL: 'API URL',
@@ -74,6 +88,11 @@ const FRIENDLY_NAMES = {
   BXI_CLONE_POLICY_ID: 'Clone Policy ID',
   BXI_REDIRECT_ISSUER: 'OIDC Issuer URL',
   BXI_REDIRECT_CLIENT_ID: 'OIDC Client ID',
+  BXI_USE_PI_FLOW: 'Use pi.flow (render login in the modal instead of redirecting to PingOne)',
+  BXI_PI_FLOW_CLIENT_SECRET: 'pi.flow Client Secret',
+  BXI_PI_FLOW_TOKEN_AUTH_METHOD: 'pi.flow Token Auth Method (basic or post)',
+  BXI_PI_FLOW_SCOPES: 'pi.flow Scopes',
+  BXI_PI_FLOW_REDIRECT_URI: 'pi.flow Redirect URI Override',
 };
 
 /**
@@ -84,21 +103,27 @@ const FRIENDLY_NAMES = {
  *
  * @param {Object} envValues result of envStore.getAll()
  * @param {string[]} verticals result of helpers.getVerticals()
- * @returns {{shared: Array, widget: Array, oidc: Array}}
+ * @returns {{shared: Array, widget: Array, oidc: Array, piFlow: Array}}
  */
 function buildFieldGroups(envValues, verticals) {
   const fields = KNOWN_KEYS.map((key) =>
     buildField(key, envValues[key] ?? '', verticals)
   );
 
+  // Group fields are returned in the order they are listed in their *_GROUP_KEYS arrays
+  const inGroup = (keys) =>
+    keys.map((key) => fields.find((field) => field.key === key)).filter(Boolean);
+
   return {
     shared: fields.filter(
       (field) =>
         !WIDGET_GROUP_KEYS.includes(field.key) &&
-        !OIDC_GROUP_KEYS.includes(field.key)
+        !OIDC_GROUP_KEYS.includes(field.key) &&
+        !PI_FLOW_GROUP_KEYS.includes(field.key)
     ),
-    widget: fields.filter((field) => WIDGET_GROUP_KEYS.includes(field.key)),
-    oidc: fields.filter((field) => OIDC_GROUP_KEYS.includes(field.key)),
+    widget: inGroup(WIDGET_GROUP_KEYS),
+    oidc: inGroup(OIDC_GROUP_KEYS),
+    piFlow: inGroup(PI_FLOW_GROUP_KEYS),
   };
 }
 
@@ -155,6 +180,13 @@ function validateFieldValue(key, value, verticals) {
     return `${key} must be one of: ${verticals.join(', ')}`;
   }
 
+  if (
+    key === 'BXI_PI_FLOW_TOKEN_AUTH_METHOD' &&
+    !['', 'basic', 'post'].includes(value)
+  ) {
+    return `${key} must be "basic" or "post" (or empty for the default)`;
+  }
+
   return null;
 }
 
@@ -164,6 +196,7 @@ export default {
   EXCLUDED_KEYS,
   SECRET_KEYS,
   OIDC_GROUP_KEYS,
+  PI_FLOW_GROUP_KEYS,
   WIDGET_GROUP_KEYS,
   KNOWN_KEYS,
   FRIENDLY_NAMES,

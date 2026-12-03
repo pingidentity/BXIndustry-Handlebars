@@ -58,16 +58,23 @@
 
       <hr />
 
-      <fieldset class="mb-4" id="widget-group" {{#if useRedirect}}hidden{{/if}}>
+      <fieldset class="mb-4" id="widget-group" {{#if useOidc}}hidden{{/if}}>
         <legend class="h4">DaVinci Widget environment variables</legend>
         {{#each widget}}
           {{> adminEnvField this}}
         {{/each}}
       </fieldset>
 
-      <fieldset class="mb-4" id="oidc-group" {{#unless useRedirect}}hidden{{/unless}}>
-        <legend class="h4">OIDC Redirect environment variables</legend>
+      <fieldset class="mb-4" id="oidc-group" {{#unless useOidc}}hidden{{/unless}}>
+        <legend class="h4">OIDC environment variables</legend>
         {{#each oidc}}
+          {{> adminEnvField this}}
+        {{/each}}
+      </fieldset>
+
+      <fieldset class="mb-4" id="pi-flow-group" {{#unless useOidc}}hidden{{else}}{{#unless usePiFlow}}hidden{{/unless}}{{/unless}}>
+        <legend class="h4">pi.flow environment variables</legend>
+        {{#each piFlow}}
           {{> adminEnvField this}}
         {{/each}}
       </fieldset>

@@ -11,6 +11,18 @@ const saveButton = document.getElementById('save-button');
 const saveStatus = document.getElementById('save-status');
 const widgetGroup = document.getElementById('widget-group');
 const oidcGroup = document.getElementById('oidc-group');
+const piFlowGroup = document.getElementById('pi-flow-group');
+
+function toggleChecked(key) {
+  return form.querySelector(`[data-key="${key}"]`)?.checked === true;
+}
+
+function updateGroupVisibility() {
+  const useOidc = toggleChecked('BXI_USE_OIDC');
+  widgetGroup.hidden = useOidc;
+  oidcGroup.hidden = !useOidc;
+  piFlowGroup.hidden = !(useOidc && toggleChecked('BXI_USE_PI_FLOW'));
+}
 
 function currentValue(input) {
   if (input.type === 'checkbox') {
@@ -33,12 +45,10 @@ form.addEventListener('input', (event) => {
     return;
   }
 
-  // BXI_USE_REDIRECT controls which group of fields is relevant - toggle visibility client-side
-  // immediately (before saving), without ever clearing/discarding the hidden group's values.
-  if (event.target.dataset.key === 'BXI_USE_REDIRECT') {
-    const useRedirect = event.target.checked;
-    widgetGroup.hidden = useRedirect;
-    oidcGroup.hidden = !useRedirect;
+  // BXI_USE_OIDC and BXI_USE_PI_FLOW control which groups of fields are relevant - toggle visibility
+  // client-side immediately (before saving), without ever clearing/discarding the hidden groups' values.
+  if (['BXI_USE_OIDC', 'BXI_USE_PI_FLOW'].includes(event.target.dataset.key)) {
+    updateGroupVisibility();
   }
 
   updateSaveButtonState();
