@@ -1,10 +1,14 @@
-{{#if (eq global.authnMethod "oidc")}}
+{{#if env.BXI_USE_REDIRECT}}
 <button class="bxi-button" id="oidc-login" disabled>Log In</button>
 {{else}}
-{{#each global.widget.authnButtons}}
-{{#if this.policyId}}
+{{#if env.BXI_LOGIN_POLICY_ID}}
 <button class="bxi-button" data-success-callback="defaultAuthnSuccess"
-  data-dv-flow="modal" data-policy-id="{{this.policyId}}">{{this.label}}</button>
+  data-dv-flow="modal" data-policy-id="{{env.BXI_LOGIN_POLICY_ID}}">Log
+  In</button>
 {{/if}}
-{{/each}}
+{{#if env.BXI_REGISTRATION_POLICY_ID}}
+<button class="bxi-button" data-success-callback="defaultAuthnSuccess"
+  data-dv-flow="modal" data-policy-id="{{env.BXI_REGISTRATION_POLICY_ID}}">Sign
+  Up</button>
+{{/if}}
 {{/if}}

@@ -75,9 +75,9 @@
         </div>
       </div>
       {{/each}}
-      {{#if global.widget.dashboardPolicyId}}
+      {{#if env.BXI_DASHBOARD_POLICY_ID}}
       <div class="mb-3 bxi-component-bg-color" data-dv-flow="static"
-        data-policy-id="{{global.widget.dashboardPolicyId}}"></div>
+        data-policy-id="{{env.BXI_DASHBOARD_POLICY_ID}}"></div>
       {{/if}}
     </section>
     <footer class="bxi-footer py-5 mt-5">

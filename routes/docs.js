@@ -37,7 +37,7 @@ export default async function docsRoutes(fastify) {
 
     const viewParams = {
       verticals: verticalLinkData,
-      showEditLinks: helpers.isEditingEnabled(),
+      showEditLinks: fastify.enableEditing,
     };
 
     fastify.logger.log('/shortcuts endpoint hit, sending view data', viewParams);

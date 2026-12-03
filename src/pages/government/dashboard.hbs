@@ -110,9 +110,9 @@
       </div>
       <button
         class="bxi-button bxi-button--lg bxi-button--outline mb-5 mt-2">{{settings.dashboard.portal.button}}</button>
-      {{#if global.widget.dashboardPolicyId}}
+      {{#if env.BXI_DASHBOARD_POLICY_ID}}
       <div class="mb-3" data-dv-flow="static"
-        data-policy-id="{{global.widget.dashboardPolicyId}}"></div>
+        data-policy-id="{{env.BXI_DASHBOARD_POLICY_ID}}"></div>
       {{/if}}
     </section>
     <footer class="bxi-footer py-4">
