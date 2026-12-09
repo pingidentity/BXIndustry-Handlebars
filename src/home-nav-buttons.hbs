@@ -1,5 +1,8 @@
-{{#if env.BXI_USE_REDIRECT}}
-<button class="bxi-button" id="oidc-login" disabled>Log In</button>
+{{#if env.BXI_USE_OIDC}}
+<button class="bxi-button" id="auth-login" disabled>Log In</button>
+{{#if env.BXI_USE_PI_FLOW}}
+<button class="bxi-button" id="auth-register" disabled>Sign Up</button>
+{{/if}}
 {{else}}
 {{#if env.BXI_LOGIN_POLICY_ID}}
 <button class="bxi-button" data-success-callback="defaultAuthnSuccess"
