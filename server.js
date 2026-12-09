@@ -15,6 +15,7 @@ import helpers from './resources/helpers.js';
 import { initHandlebars } from './resources/handlebars.js';
 import Logger from './public/js/logger.js';
 import { initHttps } from './resources/init-https.js';
+import { reportOidcStartup } from './resources/oidc-startup.js';
 
 // Initialize variables that are no longer available by default in Modules
 const __filename = fileURLToPath(import.meta.url);
@@ -105,4 +106,6 @@ fastify.listen({ port, host: '0.0.0.0' }, function (err, address) {
 
   // Want this logged regardless of debug mode
   console.log(`Your app is listening on ${address}`);
+
+  reportOidcStartup({ verticals, port, https: Boolean(https) });
 });

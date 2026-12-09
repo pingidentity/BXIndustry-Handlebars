@@ -2,6 +2,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import settingsStore from './stores/settings-store.js';
 import { isOidcMode } from './oidc-mode.js';
+import { normalizeScopes, readOidcSetting } from './oidc-config.js';
 
 let verticals;
 let verticalsEndpointMaps = {};
@@ -33,8 +34,6 @@ function getBxiEnvironmentVariables() {
     'BXI_HIDE_SHORTCUTS',
     'BXI_CLONE_ENVIRONMENT',
     'BXI_DEBUG_LOGGING',
-    'BXI_REDIRECT_ISSUER',
-    'BXI_REDIRECT_CLIENT_ID',
   ];
 
   Object.keys(process.env).forEach((env) => {
@@ -53,9 +52,13 @@ function getBxiEnvironmentVariables() {
     delete bxiEnvVars['BXI_HIDE_SHORTCUTS'];
   }
 
-  // Not whitelisted above because BXI_USE_REDIRECT is accepted as the old name (see resources/oidc-mode.js)
+  // Not whitelisted above because the old names (BXI_USE_REDIRECT, BXI_REDIRECT_ISSUER, BXI_REDIRECT_CLIENT_ID) are still accepted
+  // (see resources/oidc-mode.js and resources/oidc-config.js)
   if (isOidcMode()) {
     bxiEnvVars['BXI_USE_OIDC'] = 'true';
+    bxiEnvVars['BXI_OIDC_SCOPES'] = normalizeScopes(process.env.BXI_OIDC_SCOPES);
+    bxiEnvVars['BXI_OIDC_ISSUER'] = readOidcSetting(process.env, 'BXI_OIDC_ISSUER');
+    bxiEnvVars['BXI_OIDC_CLIENT_ID'] = readOidcSetting(process.env, 'BXI_OIDC_CLIENT_ID');
 
     // pi.flow is an OIDC-only mode, so it is only exposed when OIDC mode is on as well.
     // BXI_PI_FLOW_CLIENT_SECRET is deliberately NOT whitelisted, it must stay server-side.

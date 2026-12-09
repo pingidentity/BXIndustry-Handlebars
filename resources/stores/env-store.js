@@ -42,7 +42,7 @@ function getAll() {
  * Updates one or more keys in the .env file, preserving comments, blank lines, and the order of
  * all other lines. If a key already exists, its line is updated in place. If a key doesn't exist
  * yet, a new line is appended at the end of the file (this happens, for example, the first time
- * someone fills in BXI_REDIRECT_ISSUER/BXI_REDIRECT_CLIENT_ID after switching BXI_USE_OIDC to
+ * someone fills in BXI_OIDC_ISSUER/BXI_OIDC_CLIENT_ID after switching BXI_USE_OIDC to
  * true - those keys are commonly absent from a widget-mode .env to begin with). Callers are
  * expected to validate that keys are part of a known/allowed set before calling this (see
  * resources/env-field-types.js) - this store itself will happily write any key it's given.

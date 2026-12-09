@@ -1,4 +1,5 @@
 import { getCsrfToken } from '/js/csrf.js';
+import { initAuthPage, onReady } from '/js/auth-page.js';
 
 /**
  * Front end for the optional pi.flow login (BXI_USE_OIDC=true + BXI_USE_PI_FLOW=true).
@@ -394,40 +395,19 @@ import { getCsrfToken } from '/js/csrf.js';
     }
   }
 
-  async function init() {
-    const session = await api('/pi-flow/session').catch(() => ({}));
-    const pathname = window.location.pathname.replace(/\/$/, '');
+  let sessionPromise;
+  const getSession = () =>
+    (sessionPromise ??= api('/pi-flow/session').catch(() => ({})));
 
-    if (pathname.endsWith('/dashboard')) {
-      const logoutBtn = $('#oidc-logout');
-      if (logoutBtn) {
-        // Replace the default bxi.logout() handler, the server session needs to be ended instead
-        logoutBtn.onclick = null;
-        logoutBtn.addEventListener('click', async () => {
-          await api('/pi-flow/logout', { method: 'POST', body: {} }).catch(() => {});
-          window.location.assign(`/${vertical}`);
-        });
-      }
-
-      // Like OIDC mode, stay on the dashboard even when not logged in
-      if (session.authenticated) window.bxi?.updatedUserInfo?.(session.user);
-      return;
-    }
-
-    if (session.authenticated && vertical !== 'generic' && pathname === `/${vertical}`) {
-      return window.location.assign(`/${vertical}/dashboard`);
-    }
-
-    const loginBtn = $('#pi-flow-login');
-    const registerBtn = $('#pi-flow-register');
-    [loginBtn, registerBtn].forEach((btn) => btn?.removeAttribute('disabled'));
-    loginBtn?.addEventListener('click', () => start());
-    registerBtn?.addEventListener('click', () => start('register'));
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  onReady(() =>
+    initAuthPage({
+      hasSession: async () => (await getSession()).authenticated === true,
+      getUserInfo: async () => (await getSession()).user,
+      login: (screen) => start(screen),
+      async logout() {
+        await api('/pi-flow/logout', { method: 'POST', body: {} }).catch(() => {});
+        window.location.assign(`/${vertical}`);
+      },
+    })
+  );
 })();

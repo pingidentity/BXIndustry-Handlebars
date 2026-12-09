@@ -1,5 +1,11 @@
 import crypto from 'crypto';
 import { ACTION_TABLE } from './actions.js';
+import { fetchWithTimeout } from '../fetch-timeout.js';
+
+const METADATA_TTL_MS = 60 * 60 * 1000;
+
+const isInvalidClient = (response) =>
+  response.status === 401 || response.body.error === 'invalid_client';
 
 const isRecord = (value) => typeof value === 'object' && value !== null;
 const b64url = (buffer) => buffer.toString('base64url');
@@ -53,22 +59,51 @@ export class PingOneFlowClient {
   constructor(config) {
     this.config = config;
     this.metadata = undefined;
+    this.metadataExpiresAt = 0;
+    // PingOne applications default to client_secret_basic. The application's actual Token Endpoint
+    // Authentication Method is not in the discovery document, so tokenRequest() finds out by trial.
+    this.authMethod = 'basic';
+    this.authMethodDetected = false;
+    // Optional, called when a later request finds out the method is not the one assumed so far
+    this.onAuthMethodChange = undefined;
+  }
+
+  /** fetch() with a timeout, network failures and timeouts become a PiFlowError the browser can show */
+  async request(url, init) {
+    try {
+      return await fetchWithTimeout(url, init);
+    } catch (error) {
+      const err = new PiFlowError(
+        502,
+        'Could not reach PingOne. Check the server logs.',
+        error.name === 'TimeoutError' ? 'pingone_timeout' : 'pingone_unreachable'
+      );
+      err.logDetail = `Request to ${new URL(url).origin}${new URL(url).pathname} failed: ${error.message}. Check BXI_OIDC_ISSUER and your network connection.`;
+      throw err;
+    }
   }
 
   async discover() {
-    if (this.metadata) return this.metadata;
+    if (this.metadata && Date.now() < this.metadataExpiresAt) {
+      return this.metadata;
+    }
 
     const url = `${this.config.issuer}/.well-known/openid-configuration`;
     let response;
     try {
-      response = await fetch(url, { headers: { Accept: 'application/json' } });
+      response = await fetchWithTimeout(url, {
+        headers: { Accept: 'application/json' },
+      });
     } catch (error) {
+      // A stale copy is better than failing logins while PingOne has a hiccup
+      if (this.metadata) return this.metadata;
+
       const err = new PiFlowError(
         502,
         'Could not reach PingOne. Check the server logs.',
         'discovery_failed'
       );
-      err.logDetail = `Could not reach ${url}: ${error.message}. Check BXI_REDIRECT_ISSUER and your network connection.`;
+      err.logDetail = `Could not reach ${url}: ${error.message}. Check BXI_OIDC_ISSUER and your network connection.`;
       throw err;
     }
 
@@ -78,11 +113,12 @@ export class PingOneFlowClient {
         'PingOne did not recognize this environment. Check the server logs.',
         'discovery_failed'
       );
-      err.logDetail = `${url} returned HTTP ${response.status}. The environment ID in BXI_REDIRECT_ISSUER is probably wrong.`;
+      err.logDetail = `${url} returned HTTP ${response.status}. The environment ID in BXI_OIDC_ISSUER is probably wrong.`;
       throw err;
     }
 
     this.metadata = await response.json();
+    this.metadataExpiresAt = Date.now() + METADATA_TTL_MS;
     return this.metadata;
   }
 
@@ -116,7 +152,11 @@ export class PingOneFlowClient {
     const jar = this.cookieHeader(txn);
     if (jar) headers.Cookie = jar;
 
-    const response = await fetch(url, { ...init, headers, redirect: 'manual' });
+    const response = await this.request(url, {
+      ...init,
+      headers,
+      redirect: 'manual',
+    });
     this.mergeCookies(txn, response);
     return response;
   }
@@ -187,7 +227,7 @@ export class PingOneFlowClient {
       response_mode: 'pi.flow',
     });
 
-    const response = await fetch(
+    const response = await this.request(
       `${metadata.authorization_endpoint}?${params}`,
       {
         redirect: 'manual',
@@ -322,14 +362,8 @@ export class PingOneFlowClient {
     throw err;
   }
 
-  async tokenRequest(params, authMethod = this.config.tokenAuthMethod) {
-    const metadata = await this.discover();
-    const body = new URLSearchParams(params);
-    const headers = {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    };
-
+  /** Adds the client credentials to a token/revocation request using the configured method */
+  applyClientAuth(headers, body, authMethod = this.authMethod) {
     if (authMethod === 'post') {
       body.set('client_id', this.config.clientId);
       body.set('client_secret', this.config.clientSecret);
@@ -338,14 +372,68 @@ export class PingOneFlowClient {
         `${this.config.clientId}:${this.config.clientSecret}`
       ).toString('base64')}`;
     }
+  }
 
-    const response = await fetch(metadata.token_endpoint, {
+  async sendTokenRequest(params, authMethod) {
+    const metadata = await this.discover();
+    const body = new URLSearchParams(params);
+    const headers = {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    };
+    this.applyClientAuth(headers, body, authMethod);
+
+    const response = await this.request(metadata.token_endpoint, {
       method: 'POST',
       headers,
       body,
     });
     const json = await response.json().catch(() => ({}));
     return { status: response.status, body: isRecord(json) ? json : {} };
+  }
+
+  /**
+   * Token endpoint call. A wrong client auth method and a wrong secret both come back as
+   * invalid_client, so when that happens the other method is tried once and, if it works, kept.
+   */
+  async tokenRequest(params) {
+    const first = await this.sendTokenRequest(params, this.authMethod);
+    if (!isInvalidClient(first)) return first;
+
+    const otherMethod = this.authMethod === 'basic' ? 'post' : 'basic';
+    const second = await this.sendTokenRequest(params, otherMethod);
+    if (isInvalidClient(second)) return first;
+
+    this.authMethod = otherMethod;
+    this.authMethodDetected = true;
+    this.onAuthMethodChange?.(otherMethod);
+    return second;
+  }
+
+  /**
+   * Gets new tokens with the refresh token. Only possible when PingOne issued one (the offline_access
+   * scope), returns undefined when the refresh fails so the caller can end the session.
+   */
+  async refresh(tokens) {
+    if (!tokens.refreshToken) return undefined;
+
+    try {
+      const { status, body } = await this.tokenRequest({
+        grant_type: 'refresh_token',
+        refresh_token: tokens.refreshToken,
+      });
+      if (status !== 200 || typeof body.access_token !== 'string') return undefined;
+
+      return {
+        ...tokens,
+        accessToken: body.access_token,
+        refreshToken: body.refresh_token || tokens.refreshToken,
+        idToken: body.id_token || tokens.idToken,
+        expiresAt: Date.now() + (Number(body.expires_in) || 3600) * 1000,
+      };
+    } catch {
+      return undefined;
+    }
   }
 
   async exchangeCode(code, txn) {
@@ -420,7 +508,7 @@ export class PingOneFlowClient {
   async userInfo(accessToken) {
     try {
       const metadata = await this.discover();
-      const response = await fetch(metadata.userinfo_endpoint, {
+      const response = await fetchWithTimeout(metadata.userinfo_endpoint, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       if (!response.ok) return undefined;
@@ -437,11 +525,13 @@ export class PingOneFlowClient {
       const body = new URLSearchParams({ token });
       const headers = {
         'Content-Type': 'application/x-www-form-urlencoded',
-        Authorization: `Basic ${Buffer.from(
-          `${this.config.clientId}:${this.config.clientSecret}`
-        ).toString('base64')}`,
       };
-      await fetch(metadata.revocation_endpoint, { method: 'POST', headers, body });
+      this.applyClientAuth(headers, body);
+      await fetchWithTimeout(metadata.revocation_endpoint, {
+        method: 'POST',
+        headers,
+        body,
+      });
     } catch {
       // Best effort, never blocks logout
     }
@@ -451,38 +541,29 @@ export class PingOneFlowClient {
    * Verifies the client ID/secret without a user by sending a token request with a made-up code.
    * Bad credentials come back as invalid_client, good ones as invalid_grant (the fake code).
    *
-   * @returns {Promise<{ result: 'ok'|'wrong_auth_method'|'bad_credentials'|'unknown', detail?: string, workingMethod?: string }>}
+   * @returns {Promise<{ result: 'ok'|'bad_credentials'|'unknown', detail?: string }>}
    */
   async verifyCredentials() {
     const params = {
       grant_type: 'authorization_code',
       code: 'bxi-startup-check',
-      redirect_uri:
-        this.config.redirectUriOverride ||
-        'https://localhost/pi-flow/callback',
+      redirect_uri: 'https://localhost/pi-flow/callback',
       code_verifier: b64url(crypto.randomBytes(32)),
     };
 
-    const isInvalidClient = (r) =>
-      r.status === 401 || r.body.error === 'invalid_client';
-
     try {
-      const first = await this.tokenRequest(params);
-      if (!isInvalidClient(first)) return { result: 'ok' };
-
-      const otherMethod =
-        this.config.tokenAuthMethod === 'basic' ? 'post' : 'basic';
-      const second = await this.tokenRequest(params, otherMethod);
-      if (!isInvalidClient(second)) {
-        return { result: 'wrong_auth_method', workingMethod: otherMethod };
-      }
-      return { result: 'bad_credentials' };
+      const response = await this.tokenRequest(params);
+      return { result: isInvalidClient(response) ? 'bad_credentials' : 'ok' };
     } catch (error) {
       return { result: 'unknown', detail: error.logDetail || error.message };
     }
   }
 }
 
+/** The method as named in PingOne's Token Endpoint Authentication Method setting */
+export const authMethodLabel = (method) =>
+  method === 'post' ? 'client_secret_post' : 'client_secret_basic';
+
 export function credentialsMessage(config) {
-  return `PingOne rejected the client credentials (invalid_client). Check that BXI_PI_FLOW_CLIENT_SECRET is the current Client Secret of the application with client ID ${config.clientId}, and that BXI_REDIRECT_CLIENT_ID is right. Restart the server after changing .env.`;
+  return `PingOne rejected the client credentials (invalid_client). Check that BXI_PI_FLOW_CLIENT_SECRET is the current Client Secret of the application with client ID ${config.clientId}, and that BXI_OIDC_CLIENT_ID is right. Restart the server after changing .env.`;
 }

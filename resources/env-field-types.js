@@ -4,6 +4,8 @@
  * agnostic of any UI concerns.
  */
 
+import { validateScopes } from './oidc-config.js';
+
 // Rendered as Bootstrap switches. Order here controls display order within the shared section.
 const BOOLEAN_KEYS = [
   'BXI_ENABLE_EDITING',
@@ -21,17 +23,15 @@ const EXCLUDED_KEYS = ['BXI_SHOW_CLONE_BUTTON'];
 
 // Keys only relevant when BXI_USE_OIDC=true (OIDC mode, see .env-oidc)
 const OIDC_GROUP_KEYS = [
-  'BXI_REDIRECT_ISSUER',
-  'BXI_REDIRECT_CLIENT_ID',
+  'BXI_OIDC_ISSUER',
+  'BXI_OIDC_CLIENT_ID',
+  'BXI_OIDC_SCOPES',
   'BXI_USE_PI_FLOW',
 ];
 
 // Keys only relevant when BXI_USE_OIDC=true and BXI_USE_PI_FLOW=true
 const PI_FLOW_GROUP_KEYS = [
   'BXI_PI_FLOW_CLIENT_SECRET',
-  'BXI_PI_FLOW_TOKEN_AUTH_METHOD',
-  'BXI_PI_FLOW_SCOPES',
-  'BXI_PI_FLOW_REDIRECT_URI',
 ];
 
 // Keys only relevant when BXI_USE_OIDC is false/absent (DaVinci widget mode, see .env-widget)
@@ -55,7 +55,7 @@ const WIDGET_GROUP_KEYS = [
 const SECRET_KEYS = ['BXI_API_KEY', 'BXI_PI_FLOW_CLIENT_SECRET'];
 
 // All keys the admin page knows how to render/edit, regardless of whether they're currently
-// present in .env (e.g. a widget-mode .env typically doesn't have BXI_REDIRECT_ISSUER/CLIENT_ID
+// present in .env (e.g. a widget-mode .env typically doesn't have BXI_OIDC_ISSUER/CLIENT_ID
 // yet, but we still want to show those fields - blank - so a user can switch into OIDC mode).
 const KNOWN_KEYS = [
   ...BOOLEAN_KEYS,
@@ -86,13 +86,11 @@ const FRIENDLY_NAMES = {
   BXI_DASHBOARD_POLICY_ID: 'Dashboard Policy ID',
   BXI_GENERIC_POLICY_ID: 'Generic Policy ID',
   BXI_CLONE_POLICY_ID: 'Clone Policy ID',
-  BXI_REDIRECT_ISSUER: 'OIDC Issuer URL',
-  BXI_REDIRECT_CLIENT_ID: 'OIDC Client ID',
+  BXI_OIDC_ISSUER: 'OIDC Issuer URL',
+  BXI_OIDC_CLIENT_ID: 'OIDC Client ID',
+  BXI_OIDC_SCOPES: 'OIDC Scopes (space separated, default "openid profile")',
   BXI_USE_PI_FLOW: 'Use pi.flow (render login in the modal instead of redirecting to PingOne)',
   BXI_PI_FLOW_CLIENT_SECRET: 'pi.flow Client Secret',
-  BXI_PI_FLOW_TOKEN_AUTH_METHOD: 'pi.flow Token Auth Method (basic or post)',
-  BXI_PI_FLOW_SCOPES: 'pi.flow Scopes',
-  BXI_PI_FLOW_REDIRECT_URI: 'pi.flow Redirect URI Override',
 };
 
 /**
@@ -180,11 +178,8 @@ function validateFieldValue(key, value, verticals) {
     return `${key} must be one of: ${verticals.join(', ')}`;
   }
 
-  if (
-    key === 'BXI_PI_FLOW_TOKEN_AUTH_METHOD' &&
-    !['', 'basic', 'post'].includes(value)
-  ) {
-    return `${key} must be "basic" or "post" (or empty for the default)`;
+  if (key === 'BXI_OIDC_SCOPES') {
+    return validateScopes(value);
   }
 
   return null;

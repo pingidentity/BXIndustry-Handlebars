@@ -10,6 +10,7 @@ import {
   PingOneFlowClient,
   createPendingLogin,
   credentialsMessage,
+  authMethodLabel,
 } from '../resources/pi-flow/client.js';
 import { createStore } from '../resources/pi-flow/store.js';
 
@@ -18,19 +19,43 @@ const LOGIN_COOKIE = 'bxi_pi_login';
 
 const newToken = () => crypto.randomBytes(32).toString('base64url');
 
-function pickUser(claims) {
-  const keys = [
-    'sub',
-    'name',
-    'given_name',
-    'family_name',
-    'preferred_username',
-    'email',
-  ];
+// Claims about the token itself rather than the user, not handed to the page
+const PROTOCOL_CLAIMS = new Set([
+  'iss',
+  'aud',
+  'exp',
+  'iat',
+  'nbf',
+  'jti',
+  'nonce',
+  'auth_time',
+  'at_hash',
+  'c_hash',
+  'azp',
+  'acr',
+  'amr',
+  'sid',
+  'env',
+  'org',
+  'p1.region',
+]);
+
+/** The user's claims (userinfo wins over the ID token) without the token-specific ones */
+function buildUser(idTokenClaims, userInfo) {
   return Object.fromEntries(
-    keys.filter((key) => typeof claims[key] === 'string').map((key) => [key, claims[key]])
+    Object.entries({ ...idTokenClaims, ...userInfo }).filter(
+      ([key]) => !PROTOCOL_CLAIMS.has(key)
+    )
   );
 }
+
+// Re-read the userinfo at most this often, and refresh tokens this long before they expire
+const USER_INFO_TTL_MS = 30 * 1000;
+const REFRESH_SKEW_MS = 30 * 1000;
+const MIN_SESSION_SECONDS = 60;
+
+const sessionTtlSeconds = (tokens) =>
+  Math.max(MIN_SESSION_SECONDS, Math.round((tokens.expiresAt - Date.now()) / 1000));
 
 /**
  * Optional pi.flow login (OIDC mode only, see BXI_USE_PI_FLOW in README). The browser only talks
@@ -67,27 +92,26 @@ export default async function piFlowRoutes(fastify) {
 
   if (config) {
     printBlock('info', 'pi.flow login is enabled', [
-      `Environment: ${config.envId}, client ID: ${config.clientId}`,
-      `Redirect URI to register on the PingOne application: ${
-        config.redirectUriOverride ||
-        '<this site\'s origin>/pi-flow/callback (e.g. https://localhost:3000/pi-flow/callback)'
-      }`,
+      'Redirect URI to register on the PingOne application: <this site\'s origin>/pi-flow/callback (e.g. https://localhost:3000/pi-flow/callback)',
       'The browser is never redirected there, but PingOne requires it to be registered.',
     ]);
 
     // Verify the secret up front so a bad .env is reported at boot instead of on the first login
     client.verifyCredentials().then((check) => {
+      // Only matters if the startup check could not tell, a login finds it out later
+      client.onAuthMethodChange = (method) =>
+        printBlock('info', `Detected token endpoint authentication method: ${authMethodLabel(method)}`, [
+          'The PingOne application is not using the default, no action needed.',
+        ]);
+
       if (check.result === 'ok') {
-        printBlock('ok', 'PingOne accepted the pi.flow client credentials', []);
-      } else if (check.result === 'wrong_auth_method') {
-        config.tokenAuthMethod = check.workingMethod;
-        printBlock(
-          'warn',
-          `The client secret is valid, but the PingOne application expects token endpoint auth method "${check.workingMethod}"`,
-          [
-            `Using "${check.workingMethod}" for now. To silence this, set BXI_PI_FLOW_TOKEN_AUTH_METHOD=${check.workingMethod} in .env.`,
-          ]
-        );
+        printBlock('ok', 'PingOne accepted the pi.flow client credentials', [
+          `Token endpoint authentication method: ${authMethodLabel(client.authMethod)} (${
+            client.authMethodDetected
+              ? 'detected, the first attempt was rejected'
+              : 'PingOne default'
+          })`,
+        ]);
       } else if (check.result === 'bad_credentials') {
         state.blocked =
           'The pi.flow client secret was rejected by PingOne. See the server logs.';
@@ -121,7 +145,6 @@ export default async function piFlowRoutes(fastify) {
   });
 
   function redirectUriFor(request) {
-    if (config.redirectUriOverride) return config.redirectUriOverride;
     const proto = String(request.headers['x-forwarded-proto'] || request.protocol)
       .split(',')[0]
       .trim();
@@ -165,20 +188,73 @@ export default async function piFlowRoutes(fastify) {
     const tokens = await client.exchangeCode(code, txn);
     const info = await client.userInfo(tokens.accessToken);
 
-    const user = pickUser({ ...tokens.claims, ...info });
+    const idTokenClaims = buildUser(tokens.claims);
+    const user = buildUser(idTokenClaims, info);
     const sessionId = newToken();
-    sessions.set(sessionId, { user, tokens }, config.sessionTtlSeconds);
+    const ttl = sessionTtlSeconds(tokens);
+    sessions.set(
+      sessionId,
+      { user, idTokenClaims, tokens, userFetchedAt: Date.now() },
+      ttl
+    );
 
     reply.setCookie(
       SESSION_COOKIE,
       sessionId,
-      cookieOptions(request, { maxAge: config.sessionTtlSeconds })
+      cookieOptions(request, { maxAge: ttl })
     );
     logins.delete(txn.txnId);
     reply.clearCookie(LOGIN_COOKIE, { path: '/' });
 
     fastify.logger.log('pi.flow login completed for', user.sub);
     return { status: 'COMPLETED', user };
+  }
+
+  /** Refreshes the session's tokens (once, even for concurrent requests), false when that isn't possible */
+  function refreshSession(session) {
+    session.refreshing ??= client
+      .refresh(session.tokens)
+      .then((tokens) => {
+        if (!tokens) return false;
+        session.tokens = tokens;
+        session.renewed = true;
+        return true;
+      })
+      .finally(() => {
+        session.refreshing = undefined;
+      });
+    return session.refreshing;
+  }
+
+  /**
+   * Returns the session with up to date tokens and user info, like the redirect mode does on each
+   * dashboard load. Without a refresh token (the offline_access scope) the session ends when the
+   * access token expires.
+   */
+  async function loadSession(sessionId) {
+    const session = sessions.get(sessionId);
+    if (!session) return undefined;
+    if (!client) return session;
+
+    if (session.tokens.expiresAt - REFRESH_SKEW_MS <= Date.now()) {
+      if (!(await refreshSession(session))) {
+        sessions.delete(sessionId);
+        return undefined;
+      }
+    }
+
+    if (Date.now() - session.userFetchedAt > USER_INFO_TTL_MS) {
+      let info = await client.userInfo(session.tokens.accessToken);
+      if (!info && (await refreshSession(session))) {
+        info = await client.userInfo(session.tokens.accessToken);
+      }
+      if (info) {
+        session.user = buildUser(session.idTokenClaims, info);
+        session.userFetchedAt = Date.now();
+      }
+    }
+
+    return session;
   }
 
   async function respondWithFlow(request, reply, txn) {
@@ -204,12 +280,22 @@ export default async function piFlowRoutes(fastify) {
   }
 
   fastify.get('/pi-flow/session', async (request, reply) => {
-    const session = sessions.get(request.cookies[SESSION_COOKIE]);
-    return reply.send(
-      session
-        ? { authenticated: true, user: session.user }
-        : { authenticated: false, blocked: state.blocked }
-    );
+    const sessionId = request.cookies[SESSION_COOKIE];
+    const session = await loadSession(sessionId);
+
+    if (!session) {
+      reply.clearCookie(SESSION_COOKIE, { path: '/' });
+      return reply.send({ authenticated: false, blocked: state.blocked });
+    }
+
+    if (session.renewed) {
+      session.renewed = false;
+      const ttl = sessionTtlSeconds(session.tokens);
+      sessions.set(sessionId, session, ttl);
+      reply.setCookie(SESSION_COOKIE, sessionId, cookieOptions(request, { maxAge: ttl }));
+    }
+
+    return reply.send({ authenticated: true, user: session.user });
   });
 
   fastify.post(
