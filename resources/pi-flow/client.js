@@ -113,7 +113,7 @@ export class PingOneFlowClient {
         'PingOne did not recognize this environment. Check the server logs.',
         'discovery_failed'
       );
-      err.logDetail = `${url} returned HTTP ${response.status}. The environment ID in BXI_OIDC_ISSUER is probably wrong.`;
+      err.logDetail = `${url} returned HTTP ${response.status}. BXI_OIDC_ISSUER is probably wrong.`;
       throw err;
     }
 

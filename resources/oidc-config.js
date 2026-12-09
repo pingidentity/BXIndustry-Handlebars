@@ -35,9 +35,6 @@ export function legacyOidcNamesInUse(env = process.env) {
     .map(([key, legacy]) => ({ key, legacy }));
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Collapses whitespace in a scope string, falling back to the default when empty */
 export function normalizeScopes(raw) {
   const scopes = String(raw || '')
@@ -57,7 +54,7 @@ export function validateScopes(raw) {
 }
 
 /**
- * @returns {{ problems: string[], config: { issuer: string, envId: string, clientId: string, scopes: string }|null }}
+ * @returns {{ problems: string[], config: { issuer: string, clientId: string, scopes: string }|null }}
  *   config is null when there are blocking problems
  */
 export function loadOidcConfig(env = process.env) {
@@ -68,23 +65,15 @@ export function loadOidcConfig(env = process.env) {
   const scopes = normalizeScopes(env.BXI_OIDC_SCOPES);
 
   let issuer;
-  let envId;
 
   if (!issuerRaw) {
     problems.push(
-      'BXI_OIDC_ISSUER is not set. Set it to your PingOne issuer, e.g. https://auth.pingone.com/<environment-id>/as'
+      'BXI_OIDC_ISSUER is not set. Set it to your PingOne issuer (the base of its /.well-known/openid-configuration URL), e.g. https://auth.pingone.com/<environment-id>/as'
     );
   } else {
     try {
-      const url = new URL(issuerRaw);
+      new URL(issuerRaw);
       issuer = issuerRaw.replace(/\/+$/, '');
-      envId = url.pathname.split('/').filter(Boolean)[0];
-
-      if (!envId || !UUID_REGEX.test(envId)) {
-        problems.push(
-          `BXI_OIDC_ISSUER (${issuerRaw}) does not look like a PingOne issuer. Expected https://auth.pingone.com/<environment-id>/as where <environment-id> is a UUID.`
-        );
-      }
     } catch {
       problems.push(`BXI_OIDC_ISSUER (${issuerRaw}) is not a valid URL.`);
     }
@@ -103,7 +92,7 @@ export function loadOidcConfig(env = process.env) {
     return { problems, config: null };
   }
 
-  return { problems, config: { issuer, envId, clientId, scopes } };
+  return { problems, config: { issuer, clientId, scopes } };
 }
 
 /**

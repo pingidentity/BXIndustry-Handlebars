@@ -32,7 +32,7 @@ export async function reportOidcStartup({ verticals, port, https }) {
   }
 
   const lines = [
-    `Environment: ${config.envId}, client ID: ${config.clientId}, scopes: ${config.scopes}`,
+    `Issuer: ${config.issuer}, client ID: ${config.clientId}, scopes: ${config.scopes}`,
   ];
 
   const usePiFlow = process.env.BXI_USE_PI_FLOW === 'true';
@@ -54,7 +54,7 @@ export async function reportOidcStartup({ verticals, port, https }) {
     );
     if (!response.ok) {
       printBlock('error', `The issuer did not return its configuration (HTTP ${response.status})`, [
-        'The environment ID in BXI_OIDC_ISSUER is probably wrong.',
+        'BXI_OIDC_ISSUER is probably wrong.',
       ]);
       return;
     }
