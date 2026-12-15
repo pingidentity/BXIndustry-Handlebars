@@ -91,9 +91,7 @@ export class PingOneFlowClient {
     const url = `${this.config.issuer}/.well-known/openid-configuration`;
     let response;
     try {
-      response = await fetchWithTimeout(url, {
-        headers: { Accept: 'application/json' },
-      });
+      response = await fetchWithTimeout(url);
     } catch (error) {
       // A stale copy is better than failing logins while PingOne has a hiccup
       if (this.metadata) return this.metadata;
@@ -145,8 +143,6 @@ export class PingOneFlowClient {
 
   async flowFetch(txn, url, init) {
     const headers = {
-      Accept: 'application/json',
-      'X-Requested-With': 'ping-sdk',
       ...init.headers,
     };
     const jar = this.cookieHeader(txn);
@@ -231,7 +227,7 @@ export class PingOneFlowClient {
       `${metadata.authorization_endpoint}?${params}`,
       {
         redirect: 'manual',
-        headers: { Accept: 'application/json', 'X-Requested-With': 'ping-sdk' },
+        headers: { Accept: 'application/json' }
       }
     );
     this.mergeCookies(txn, response);

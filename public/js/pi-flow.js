@@ -118,10 +118,10 @@ import { initAuthPage, onReady } from '/js/auth-page.js';
   function deviceLabel(device) {
     switch (device.type) {
       case 'EMAIL':
-        return 'Email me a one-time passcode on:';
+        return 'Email me a one-time passcode';
       case 'SMS':
       case 'VOICE':
-        return 'Text me a one-time passcode on:';
+        return 'Text me a one-time passcode';
       case 'MOBILE':
         return 'Send a notification to my mobile app';
       case 'TOTP':
@@ -164,16 +164,20 @@ import { initAuthPage, onReady } from '/js/auth-page.js';
     switch (name) {
       case 'otp':
         return render('otp', (root) => {
-          const target = flow.device?.target;
+          const device = flow.device || ctx.selectedDevice;
+          const target = device?.target;
+          const isTotp = device?.type === 'TOTP';
           setText(
             root,
             'sentTo',
-            target
-              ? `We sent a one-time passcode to ${target}.`
-              : 'We sent you a one-time passcode.'
+            isTotp
+              ? 'Open your authenticator app to get your one-time passcode.'
+              : target
+                ? `We sent a one-time passcode to ${target}.`
+                : 'We sent you a one-time passcode.'
           );
-          // Resending is a device.select for the device we're already using
-          if (!flow.device?.id) $('[data-pi-link="action:device.select"]', root)?.remove();
+          // Resending is a device.select for the device we're already using, nothing to resend for TOTP
+          if (!flow.device?.id || isTotp) $('[data-pi-link="action:device.select"]', root)?.remove();
         });
 
       case 'devices':
@@ -186,6 +190,7 @@ import { initAuthPage, onReady } from '/js/auth-page.js';
             setText(option, 'target', device.target || '');
             $('button', option).addEventListener('click', async () => {
               try {
+                ctx.selectedDevice = device;
                 handleResult(await step('device.select', { deviceId: device.id }));
               } catch (error) {
                 setMessage(root, '_form', error.message);
@@ -225,6 +230,7 @@ import { initAuthPage, onReady } from '/js/auth-page.js';
 
     ctx.flow = result;
     const screen = screenForStatus(result.status);
+    if (screen === 'login') ctx.selectedDevice = undefined;
 
     if (screen) return showScreen(screen);
 
