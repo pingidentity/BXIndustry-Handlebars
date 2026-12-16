@@ -442,7 +442,7 @@ Required software:
 - Code Editor (such as Visual Studio Code)
 
 ```sh
-git clone git@github.com:Technical-Enablement-PingIdentity/BXIndustry-Handlebars.git # or download the zip file from the repository and unzip it to the location of your choosing
+git clone git@github.com:pingidentity/BXIndustry-Handlebars.git # or download the zip file from the repository and unzip it to the location of your choosing
 cd BXIndustry-Handlebars
 npm install
 # Generate .env file
