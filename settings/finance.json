@@ -1,5 +1,4 @@
 {
-  "$schema": "../schemas/settings.schema.json",
   "theme": {
     "primaryFont": "'Arimo', sans-serif",
     "secondaryFont": "'Montserrat', sans-serif",
@@ -149,12 +148,14 @@
       }
     },
     "footer": {
-      "links": [
+      "links_left": [
         "Our Company",
         "Investor Relations",
         "Corporate Citizenship",
         "News",
-        "Locations",
+        "Locations"
+      ],
+      "links_right": [
         "Privacy & Security",
         "Terms of Use",
         "Disclosures",

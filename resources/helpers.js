@@ -1,5 +1,8 @@
 import fs from 'fs';
 import crypto from 'crypto';
+import settingsStore from './stores/settings-store.js';
+import { isOidcMode } from './oidc-mode.js';
+import { normalizeScopes, readOidcSetting } from './oidc-config.js';
 
 let verticals;
 let verticalsEndpointMaps = {};
@@ -31,9 +34,6 @@ function getBxiEnvironmentVariables() {
     'BXI_HIDE_SHORTCUTS',
     'BXI_CLONE_ENVIRONMENT',
     'BXI_DEBUG_LOGGING',
-    'BXI_USE_REDIRECT',
-    'BXI_REDIRECT_ISSUER',
-    'BXI_REDIRECT_CLIENT_ID',
   ];
 
   Object.keys(process.env).forEach((env) => {
@@ -52,8 +52,19 @@ function getBxiEnvironmentVariables() {
     delete bxiEnvVars['BXI_HIDE_SHORTCUTS'];
   }
 
-  if (bxiEnvVars['BXI_USE_REDIRECT'] !== 'true') {
-    delete bxiEnvVars['BXI_USE_REDIRECT'];
+  // Not whitelisted above because the old names (BXI_USE_REDIRECT, BXI_REDIRECT_ISSUER, BXI_REDIRECT_CLIENT_ID) are still accepted
+  // (see resources/oidc-mode.js and resources/oidc-config.js)
+  if (isOidcMode()) {
+    bxiEnvVars['BXI_USE_OIDC'] = 'true';
+    bxiEnvVars['BXI_OIDC_SCOPES'] = normalizeScopes(process.env.BXI_OIDC_SCOPES);
+    bxiEnvVars['BXI_OIDC_ISSUER'] = readOidcSetting(process.env, 'BXI_OIDC_ISSUER');
+    bxiEnvVars['BXI_OIDC_CLIENT_ID'] = readOidcSetting(process.env, 'BXI_OIDC_CLIENT_ID');
+
+    // pi.flow is an OIDC-only mode, so it is only exposed when OIDC mode is on as well.
+    // BXI_PI_FLOW_CLIENT_SECRET is deliberately NOT whitelisted, it must stay server-side.
+    if (process.env.BXI_USE_PI_FLOW === 'true') {
+      bxiEnvVars['BXI_USE_PI_FLOW'] = 'true';
+    }
   }
 
   return bxiEnvVars;
@@ -179,50 +190,43 @@ function importWithCacheBusting(fileLocation) {
  * Get a vertical's settings.json file, if we can ever use import for this, make sure to use
  * cache busting above or user's changes won't be picked up without restarting the server
  *
+ * Delegates to resources/stores/settings-store.js so the underlying storage mechanism can be
+ * swapped out later without changing any callers of this helper.
+ *
  * @param {string} vertical
  * @returns
  */
 function getSettingsFile(vertical) {
-  const settingsFile = `./src/pages/${vertical}/settings.json`;
-  const date = new Date();
-
-  // These key/value pairs are used to find and replace keys in the settings.json files,
-  // e.g. '{{currentYear}}' will be replaced with 2023 (or current year)
-  // can add additional replace keys here if needed
-  const replaceKeys = {
-    currentYear: date.getFullYear(),
-    lastYear: date.getFullYear() - 1,
-  };
-
-  // Generic vertical doesn't have a settings file (or an admin page, so don't care about username)
-  if (fs.existsSync(settingsFile)) {
-    let fileStr = fs.readFileSync(settingsFile, 'utf8');
-    Object.keys(replaceKeys).forEach((key) => {
-      fileStr = fileStr.replaceAll(`{{${key}}}`, replaceKeys[key]);
-    });
-    return JSON.parse(fileStr);
-  }
-
-  return {};
+  return settingsStore.get(vertical);
 }
 
 /**
  * Get a vertical's editor-mapping.json file, if we can ever use import for this, make sure to use
  * cache busting above or user's changes won't be picked up without restarting the server
  *
+ * Delegates to resources/stores/settings-store.js so the underlying storage mechanism can be
+ * swapped out later without changing any callers of this helper.
+ *
  * @param {string} vertical
  * @returns
  */
 function getEditorMappingFile(vertical) {
-  const settingsFile = `./src/pages/${vertical}/editor-mapping.json`;
+  return settingsStore.getEditorMapping(vertical);
+}
 
-  // Generic vertical doesn't have a settings file (or an admin page, so don't care about username)
-  if (fs.existsSync(settingsFile)) {
-    let fileStr = fs.readFileSync(settingsFile, 'utf8');
-    return JSON.parse(fileStr);
-  }
-
-  return {};
+/**
+ * Combine settings.json with environment parameters to be passed to handlebars templates/front-end
+ * Please note .env parameters are manually whitelisted in resources/handlebars.js for security reasons
+ *
+ * @param {string} vertical
+ * @param {Object} bxiEnvVars - result of getBxiEnvironmentVariables()
+ * @returns {Object} view params for the given vertical
+ */
+function getViewParams(vertical, bxiEnvVars) {
+  let params = getSettingsFile(vertical);
+  params.vertical = vertical;
+  params.env = bxiEnvVars;
+  return params;
 }
 
 export default {
@@ -235,4 +239,5 @@ export default {
   stripTrailingSlash,
   getVerticalLinks,
   getEditorMappingFile,
+  getViewParams,
 };

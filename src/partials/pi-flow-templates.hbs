@@ -1,0 +1,249 @@
+{{!--
+  Screens for the optional pi.flow login (BXI_USE_PI_FLOW, see public/js/pi-flow.js).
+
+  These are plain <template> elements, they are cloned into #modal-widgetbox at runtime. The markup follows
+  the same class conventions as the DaVinci examples in src/templates/ (dialog-header, dialog-container,
+  form-control, bxi-button--submit, bxi-radio, ...) so the pi.flow screens look the same, but they are a
+  separate set of files: src/templates/ is example code meant to be pasted into DaVinci flows and is not used here.
+
+  Hooks used by pi-flow.js (instead of the data-sk* attributes DaVinci uses):
+    data-pi-error="<field>"   text-danger container for a field's error ("_form" for the form-level error)
+    data-pi-link="screen:x"   switch to another screen without calling PingOne
+    data-pi-link="action:x"   call a PingOne flow action (e.g. resend a code)
+    data-pi-text="<key>"      text filled in at runtime (always via textContent)
+    data-pi-hide-unless="<action>"  hidden unless PingOne offered that action in the current flow state
+--}}
+<div id="pi-flow-templates" hidden>
+
+  <template data-pi-screen="loading">
+    <div class="d-flex flex-column align-items-center my-5">
+      <div class="spinner-border mb-3" role="status"></div>
+      <p class="text-center" data-pi-text="message">One moment...</p>
+    </div>
+  </template>
+
+  <template data-pi-screen="login">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Welcome back</h1>
+    <form class="dialog-container bxi-color-light" data-pi-submit="usernamePassword.check" novalidate>
+      <div class="mb-3">
+        <label for="pi-username" class="form-label mb-1">Username</label>
+        <input type="text" id="pi-username" name="username" class="form-control" autocomplete="username" required />
+        <div class="text-danger" data-pi-error="username"></div>
+      </div>
+      <div class="mb-4">
+        <label for="pi-password" class="form-label mb-1">Password</label>
+        <input type="password" id="pi-password" name="password" class="form-control" autocomplete="current-password" required />
+        <div class="text-danger" data-pi-error="password"></div>
+        <button type="button" class="bxi-button bxi-button--link" data-pi-link="screen:forgot" data-pi-hide-unless="password.forgot">Forgot your password?</button>
+      </div>
+      <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+      <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-4">Log in</button>
+      <p class="text-center" data-pi-hide-unless="user.register">
+        Don't have an account?
+        <button type="button" class="bxi-button bxi-button--link" data-pi-link="screen:register">Create an account</button>
+      </p>
+    </form>
+  </template>
+
+  <template data-pi-screen="register">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Create an account</h1>
+    <form class="dialog-container bxi-color-light" data-pi-submit="user.register" novalidate>
+      <div class="mb-3">
+        <label for="pi-reg-username" class="form-label mb-1">Username *</label>
+        <input type="text" id="pi-reg-username" name="username" class="form-control" autocomplete="username" required />
+        <div class="text-danger" data-pi-error="username"></div>
+      </div>
+      <div class="mb-3">
+        <label for="pi-reg-email" class="form-label mb-1">Email *</label>
+        <input type="email" id="pi-reg-email" name="email" class="form-control" autocomplete="email" required />
+        <div class="text-danger" data-pi-error="email"></div>
+      </div>
+      <div class="mb-3">
+        <label for="pi-reg-password" class="form-label mb-1">Create password *</label>
+        <input type="password" id="pi-reg-password" name="password" class="form-control" autocomplete="new-password" required />
+        <div class="text-danger" data-pi-error="password"></div>
+      </div>
+      <div class="mb-4">
+        <label for="pi-reg-confirm" class="form-label mb-1">Confirm password *</label>
+        <input type="password" id="pi-reg-confirm" name="confirmPassword" data-pi-confirms="password" class="form-control" autocomplete="new-password" required />
+        <div class="text-danger" data-pi-error="confirmPassword"></div>
+      </div>
+      <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+      <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-4">Create account</button>
+      <p class="text-center">
+        Already have an account?
+        <button type="button" class="bxi-button bxi-button--link" data-pi-link="screen:login">Log in</button>
+      </p>
+    </form>
+  </template>
+
+  <template data-pi-screen="forgot">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Password recovery</h1>
+    <form class="dialog-container bxi-color-light" data-pi-submit="password.forgot" novalidate>
+      <p class="text-center">Please enter your username to reset your password</p>
+      <div class="mb-4">
+        <label for="pi-forgot-username" class="form-label mb-1">Username</label>
+        <input type="text" id="pi-forgot-username" name="username" class="form-control" autocomplete="username" required />
+        <div class="text-danger" data-pi-error="username"></div>
+      </div>
+      <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+      <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-4">Recover password</button>
+      <p class="text-center">
+        <button type="button" class="bxi-button bxi-button--link" data-pi-link="screen:login">Back to log in</button>
+      </p>
+    </form>
+  </template>
+
+  <template data-pi-screen="recovery">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Password recovery</h1>
+    <form class="dialog-container bxi-color-light" data-pi-submit="password.recover" novalidate>
+      <p class="text-center mb-4">
+        We sent a recovery code to your email.<br />
+        Enter it below and choose a new password.
+      </p>
+      <div class="mb-3">
+        <label for="pi-recovery-code" class="form-label mb-1">Recovery code</label>
+        <input type="text" id="pi-recovery-code" name="recoveryCode" class="form-control" autocomplete="one-time-code" required />
+        <div class="text-danger" data-pi-error="recoveryCode"></div>
+      </div>
+      <div class="mb-3">
+        <label for="pi-recovery-password" class="form-label mb-1">New password</label>
+        <input type="password" id="pi-recovery-password" name="newPassword" class="form-control" autocomplete="new-password" required />
+        <div class="text-danger" data-pi-error="newPassword"></div>
+      </div>
+      <div class="mb-4">
+        <label for="pi-recovery-confirm" class="form-label mb-1">Confirm new password</label>
+        <input type="password" id="pi-recovery-confirm" name="confirmPassword" data-pi-confirms="newPassword" class="form-control" autocomplete="new-password" required />
+        <div class="text-danger" data-pi-error="confirmPassword"></div>
+      </div>
+      <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+      <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-3">Reset password</button>
+      <button type="button" class="bxi-button bxi-button--link d-block mx-auto mb-4" data-pi-link="action:password.sendRecoveryCode" data-pi-hide-unless="password.sendRecoveryCode">Resend code</button>
+    </form>
+  </template>
+
+  <template data-pi-screen="otp">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Welcome back</h1>
+    <div class="dialog-container bxi-color-light">
+      <form data-pi-submit="otp.check" novalidate>
+        <p class="text-center mb-3">
+          <span data-pi-text="sentTo">We sent you a one-time passcode.</span><br />
+          Please enter it to sign in to your account.
+        </p>
+        <div class="mb-4 row">
+          <div class="col-8 offset-2 col-sm-6 offset-sm-3">
+            <input type="text" name="otp" class="form-control" inputmode="numeric" autocomplete="one-time-code" aria-label="One-time passcode" required />
+            <div class="text-danger" data-pi-error="otp"></div>
+          </div>
+        </div>
+        <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+        <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-3">Log in</button>
+      </form>
+      <button type="button" class="bxi-button bxi-button--link d-block mx-auto mb-4" data-pi-link="action:device.select" data-pi-hide-unless="device.select">Resend</button>
+    </div>
+  </template>
+
+  <template data-pi-screen="verify">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Verify your account</h1>
+    <div class="dialog-container bxi-color-light">
+      <form data-pi-submit="user.verify" novalidate>
+        <p class="text-center mb-3">
+          We sent a verification code to your email.<br />
+          Please enter it to continue.
+        </p>
+        <div class="mb-4 row">
+          <div class="col-8 offset-2 col-sm-6 offset-sm-3">
+            <input type="text" name="verificationCode" class="form-control" autocomplete="one-time-code" aria-label="Verification code" required />
+            <div class="text-danger" data-pi-error="verificationCode"></div>
+          </div>
+        </div>
+        <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+        <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-3">Verify</button>
+      </form>
+      <button type="button" class="bxi-button bxi-button--link d-block mx-auto mb-4" data-pi-link="action:user.sendVerificationCode" data-pi-hide-unless="user.sendVerificationCode">Resend</button>
+    </div>
+  </template>
+
+  <template data-pi-screen="devices">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Welcome back</h1>
+    <div class="dialog-container bxi-color-light">
+      <p class="text-center mb-4">How would you like to log in?</p>
+      <div class="py-4" data-pi-devices></div>
+      <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+    </div>
+  </template>
+
+  <template data-pi-screen="device-option">
+    <button type="button" class="bxi-radio mb-3">
+      <div class="p-4 text-start">
+        <p class="mb-0" data-pi-text="label"></p>
+        <p class="mb-0 bxi-color-dark" data-pi-text="target"></p>
+      </div>
+    </button>
+  </template>
+
+  <template data-pi-screen="push">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Welcome back</h1>
+    <div class="dialog-container bxi-color-light">
+      <div class="d-flex justify-content-center my-5">
+        <div class="spinner-border" role="status"></div>
+      </div>
+      <p class="text-center mb-3">
+        We've sent a notification to your mobile app.<br />
+        Please approve it to continue.
+      </p>
+      <div class="text-danger text-center mb-4" data-pi-error="_form"></div>
+    </div>
+  </template>
+
+  <template data-pi-screen="change-password">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Change password</h1>
+    <form class="dialog-container bxi-color-light" data-pi-submit="password.reset" novalidate>
+      <p class="text-center mb-4">You need to choose a new password before continuing.</p>
+      <div class="mb-3">
+        <label for="pi-current-password" class="form-label mb-1">Current password</label>
+        <input type="password" id="pi-current-password" name="currentPassword" class="form-control" autocomplete="current-password" required />
+        <div class="text-danger" data-pi-error="currentPassword"></div>
+      </div>
+      <div class="mb-3">
+        <label for="pi-new-password" class="form-label mb-1">New password</label>
+        <input type="password" id="pi-new-password" name="newPassword" class="form-control" autocomplete="new-password" required />
+        <div class="text-danger" data-pi-error="newPassword"></div>
+      </div>
+      <div class="mb-4">
+        <label for="pi-new-confirm" class="form-label mb-1">Confirm new password</label>
+        <input type="password" id="pi-new-confirm" name="confirmPassword" data-pi-confirms="newPassword" class="form-control" autocomplete="new-password" required />
+        <div class="text-danger" data-pi-error="confirmPassword"></div>
+      </div>
+      <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+      <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-4">Change password</button>
+    </form>
+  </template>
+
+  <template data-pi-screen="profile">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4">Almost there</h1>
+    <form class="dialog-container bxi-color-light" data-pi-submit="user.update" novalidate>
+      <p class="text-center mb-4" data-pi-text="promptText">Please provide the following information.</p>
+      <div data-pi-attributes></div>
+      <div class="text-danger text-center mb-3" data-pi-error="_form"></div>
+      <button type="submit" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-4">Continue</button>
+    </form>
+  </template>
+
+  <template data-pi-screen="profile-field">
+    <div class="mb-3">
+      <label class="form-label mb-1" data-pi-text="label"></label>
+      <input type="text" class="form-control" />
+      <div class="text-danger" data-pi-error="field"></div>
+    </div>
+  </template>
+
+  <template data-pi-screen="message">
+    <h1 class="dialog-header text-center bxi-ff-secondary fw-bold mb-4" data-pi-text="title"></h1>
+    <div class="dialog-container bxi-color-light">
+      <p class="text-center mb-4" data-pi-text="message"></p>
+      <button type="button" class="bxi-button bxi-button--lg bxi-button--submit d-block mx-auto mb-4" data-pi-link="restart" data-pi-text="restartLabel">Start over</button>
+    </div>
+  </template>
+
+</div>

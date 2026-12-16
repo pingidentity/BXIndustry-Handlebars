@@ -10,7 +10,7 @@ BXIndustry is a Node.js (Fastify + Handlebars) app used by Ping Identity demo te
 
 Two integration modes are supported for authenticating a user against DaVinci flows:
 - **Widget mode** (default): flows are embedded via `davinci.js` and triggered from HTML data attributes.
-- **OIDC redirect mode**: the app redirects to a PingOne OIDC application instead of embedding a widget (`BXI_USE_REDIRECT=true`).
+- **OIDC mode** (`BXI_USE_OIDC=true`): authentication goes through a PingOne OIDC application instead of an embedded widget, either by redirecting to PingOne (default) or by rendering the forms in the app with pi.flow (`BXI_USE_PI_FLOW=true`). `BXI_USE_REDIRECT` is the old name for `BXI_USE_OIDC` and is only read when `BXI_USE_OIDC` is absent (see `resources/oidc-mode.js`).
 
 ## Tech stack & commands
 
@@ -40,12 +40,18 @@ Only variables explicitly whitelisted in `resources/helpers.js` (`getBxiEnvironm
 
 ### 2. OIDC application configuration (`.env-oidc`, redirect mode)
 
-When `BXI_USE_REDIRECT=true`, login is handled by redirecting to a PingOne OIDC application instead of a DaVinci widget:
+When `BXI_USE_OIDC=true`, login is handled by redirecting to a PingOne OIDC application instead of a DaVinci widget:
 
-- `BXI_REDIRECT_ISSUER` — the OIDC issuer URL for the PingOne environment/application
-- `BXI_REDIRECT_CLIENT_ID` — the OIDC client ID
+- `BXI_OIDC_ISSUER` — the OIDC issuer URL for the PingOne environment/application
+- `BXI_OIDC_CLIENT_ID` — the OIDC client ID
+  (`BXI_REDIRECT_ISSUER`/`BXI_REDIRECT_CLIENT_ID` are the old names, still read via `readOidcSetting` in `resources/oidc-config.js` when the new ones are unset so existing `.env` files keep working)
+- `BXI_OIDC_SCOPES` — optional, space separated, defaults to `openid profile` (shared by redirect and pi.flow, see `resources/oidc-config.js`, which also validates issuer/client ID at startup via `resources/oidc-startup.js`)
 
-This is powered by `@pingidentity-developers-experience/ping-oidc-client-sdk`, wired up in `public/js/oidc.js`. User info population after login can be customized in `public/register-functions.js` (`bxi.updatedUserInfo`). `.env-oidc` is a ready-to-use starting template for this mode.
+This is powered by `@pingidentity-developers-experience/ping-oidc-client-sdk`, wired up in `public/js/oidc.js`. Both OIDC modes share the page behavior in `public/js/auth-page.js` (buttons `#auth-login`/`#auth-register`/`#oidc-logout`, redirect to dashboard, `bxi.updatedUserInfo`); each mode only supplies an adapter. User info population after login can be customized in `public/register-functions.js` (`bxi.updatedUserInfo`). `.env-oidc` is a ready-to-use starting template for this mode.
+
+### 2b. pi.flow (optional OIDC sub-mode)
+
+With `BXI_USE_OIDC=true` and `BXI_USE_PI_FLOW=true`, login uses PingOne's pi.flow Flow API in the modal instead of the SDK redirect. Server: `routes/pi-flow.js` + `resources/pi-flow/` (config validation with friendly startup errors, PingOne client, action whitelist, in-memory store). Front end: `public/js/pi-flow.js` + `src/partials/pi-flow-templates.hbs` (`<template>` screens styled like `src/templates/*`, which are DaVinci examples and must not be edited for this). The only pi.flow-specific setting is `BXI_PI_FLOW_CLIENT_SECRET` (the token endpoint auth method, basic or post, is detected automatically in `resources/pi-flow/client.js`). It is server-only and must never be added to the `getBxiEnvironmentVariables` whitelist. See the README "pi.flow" section.
 
 ### 3. Vertical selection & settings/assets
 
@@ -96,4 +102,3 @@ See `src/pages/AGENTS.md` for the full per-vertical file breakdown.
 - `/docs` route (`src/docs/index.hbs`) — live in-app style guide (buttons, links, utility classes, SCSS mixins, icon list).
 - `settings/README.md`, `src/partials/README.md` — short in-place notes on those specific folders.
 - `src/pages/AGENTS.md` — per-vertical file structure in depth.
-- `schemas/` — JSON Schemas for `settings.json` and `editor-mapping.json`, referenced via `$schema` in every vertical's data files for editor/agent validation (see `src/pages/AGENTS.md`).

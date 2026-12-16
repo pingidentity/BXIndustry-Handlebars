@@ -1,6 +1,6 @@
 # Setting up BXIndustry with an AI coding agent + PingOne MCP
 
-This guide shows how to use an AI coding agent (opencode, Claude Code, VS Code, Cursor, Codex CLI, etc.) together with the **PingOne Remote MCP Server** to provision a PingOne environment and OIDC application, then wire the results into this repo using **OIDC redirect mode** (`BXI_USE_REDIRECT=true`).
+This guide shows how to use an AI coding agent (opencode, Claude Code, VS Code, Cursor, Codex CLI, etc.) together with the **PingOne Remote MCP Server** to provision a PingOne environment and OIDC application, then wire the results into this repo using **OIDC mode** (`BXI_USE_OIDC=true`).
 
 This doc intentionally does not duplicate PingOne's own documentation for connecting a client to the MCP server — that setup applies to every project, not just this one, and is kept up to date at the links below. This doc only covers what's specific to *this repo*: the example prompt to use and where the results go.
 
@@ -71,14 +71,17 @@ hostname I browse to locally.
 When creating the OIDC application, also grant it the platform OpenID
 Connect resource's "profile" and "email" scopes (in addition to the
 default "openid" scope), so ID tokens/userinfo include profile and
-email claims for the demo user.
+email claims for the demo user. The app requests "openid profile" by
+default (BXI_OIDC_SCOPES), the application must be granted every scope
+listed there.
 
 Once you have the issuer URL, client ID, and vertical, write (or update)
 a .env file at the root of this repo based on .env-oidc, filling in:
-- BXI_REDIRECT_ISSUER with the issuer URL
-- BXI_REDIRECT_CLIENT_ID with the application's client ID
+- BXI_OIDC_ISSUER with the issuer URL
+- BXI_OIDC_CLIENT_ID with the application's client ID
 - BXI_ACTIVE_VERTICAL with the vertical you suggested
-- BXI_USE_REDIRECT=true
+- BXI_USE_OIDC=true
+- (optional) BXI_OIDC_SCOPES if I need scopes other than the default "openid profile"
 
 Then look at that vertical's src/pages/<vertical>/settings.json and
 update the text and colors references to be more relevant to
@@ -117,9 +120,9 @@ step is required every time.
 
 A few notes on this prompt:
 
-- The **issuer URL** and **client ID** map directly to `BXI_REDIRECT_ISSUER` and `BXI_REDIRECT_CLIENT_ID` in `.env` (see `.env-oidc` for the exact variable names and an example). Most coding agents can write files directly, so instead of copy/pasting these values yourself, have the agent write `.env` for you.
+- The **issuer URL** and **client ID** map directly to `BXI_OIDC_ISSUER` and `BXI_OIDC_CLIENT_ID` in `.env` (see `.env-oidc` for the exact variable names and an example). Most coding agents can write files directly, so instead of copy/pasting these values yourself, have the agent write `.env` for you.
 - The **redirect URI**/**post-logout redirect URI** should not be guessed or hardcoded to a fixed example — the agent should derive them from this repo's own code (`public/js/oidc.js`'s `redirectUri`/`endSession(baseUri)` construction, plus the dev scheme/port from `server.js` and `package.json`'s `dev`/`start` scripts). Since the redirect path includes the vertical (e.g. `/<vertical>/dashboard`), this only makes sense once the vertical has been chosen. The prompt asks for both `localhost` and `127.0.0.1` variants of each URI since browsers/OS resolve these differently and local dev sometimes needs one or the other.
-- The prompt also asks the agent to grant the application the OpenID Connect resource's `profile` and `email` scopes (alongside the default `openid` scope) so ID tokens/userinfo carry those claims — useful if `public/register-functions.js`'s `bxi.updatedUserInfo` (or your own customization) wants to display the user's name/email after login.
+- The prompt also asks the agent to grant the application the OpenID Connect resource's `profile` and `email` scopes (alongside the default `openid` scope) so ID tokens/userinfo carry those claims — the app requests `openid profile` by default, add `email` to `BXI_OIDC_SCOPES` if you want the email claim too. Useful if `public/register-functions.js`'s `bxi.updatedUserInfo` (or your own customization) wants to display the user's name/email after login.
 - The **vertical** suggestion maps to `BXI_ACTIVE_VERTICAL`. Valid values are the directory names under `src/pages/` (see the root `AGENTS.md` or `src/pages/AGENTS.md`).
 - The **settings.json customization** is optional and only touches content/branding (`src/pages/<vertical>/settings.json`) — it's a separate step from provisioning PingOne itself, but the agent can do both in one conversation.
 - The **Bill of Materials** (BOM) is the set of PingOne services enabled on an environment (SSO, MFA, DaVinci, etc.), returned by the MCP server's `getEnvironment` tool. Reviewing it up front tells you whether the environment is ready for the flows you plan to build (for example, DaVinci-specific MCP tools only work once DaVinci is enabled). Writing it into the repo is optional and purely for your own record-keeping — it isn't read by the app.
